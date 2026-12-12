@@ -41,6 +41,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <atomic>
+
 #if defined(__FreeBSD__) || defined(__DragonFly__)
 #include <pthread_np.h>
 #endif
@@ -387,6 +389,23 @@ int kal_fs_open_dir(kal_dir base, const char* name, kal_uintptr len, kal_dir* ou
     return kal_ok;
 }
 int kal_fs_open(kal_dir base, const char* name, kal_uintptr len, kal_uintptr f, kal_file* out) {
+    // A file with no name (openkal 0.27, clause 7.23): a shared memory object whose name is removed
+    // as soon as it is made, so that only a handle reaches it; `base' and `name' are not consulted.
+    if (f & KAL_OPEN_ANONYMOUS) {
+        if (!out || len != 0) return kal_err_invalid;
+        static std::atomic<unsigned> serial{0};
+        for (int attempt = 0; attempt < 16; ++attempt) {
+            char tag[64];
+            snprintf(tag, sizeof tag, "/openkal-%ld-%u", static_cast<long>(getpid()), serial.fetch_add(1));
+            const int fd = shm_open(tag, O_RDWR | O_CREAT | O_EXCL, 0600);
+            if (fd < 0) { if (errno == EEXIST) continue; return fail(); }
+            shm_unlink(tag);
+            (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
+            *out = kal_file{ pack(fd) };
+            return kal_ok;
+        }
+        return kal_err_exists;
+    }
     const int b = unpack(base.h); cname n(name, len);
     if (b < 0 || !out || !n.ok) return kal_err_invalid;
     int o = O_CLOEXEC;
@@ -676,7 +695,10 @@ int kal_process_spawn(const kal_spawn* how, const char* path, kal_uintptr path_l
                       const kal_spawn_streams* streams, kal_process* out) {
     if (!how || !path || !out || path_len == 0 || path_len >= PATH_MAX) return kal_err_invalid;
     if (how->grant_count) return kal_err_not_supported;
-    const kal_uintptr unsupported = KAL_SPAWN_BOUND_LIFETIME | KAL_SPAWN_ONE_STRING | KAL_SPAWN_CONFINE;
+    // A unit in a terminal's foreground and a start without a controlling terminal (clauses 7.20,
+    // 7.21) are not given here, and the properties say so: asked for, they are refused.
+    const kal_uintptr unsupported = KAL_SPAWN_BOUND_LIFETIME | KAL_SPAWN_ONE_STRING | KAL_SPAWN_CONFINE
+                                  | KAL_SPAWN_FOREGROUND | KAL_SPAWN_NO_TERMINAL;
     if (how->flags & unsupported) return kal_err_not_supported;
     // One preference at most, and the null device and a placed stream are not
     // both at one position.
