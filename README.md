@@ -1,6 +1,6 @@
 # openkal-posix
 
-An implementation of [openkal](https://github.com/mcpplibs/openkal) written above
+An implementation of [openkal](https://github.com/openkal-org/openkal) written above
 a POSIX C library.
 
 ```toml
