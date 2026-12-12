@@ -48,6 +48,7 @@
 #endif
 #if defined(__APPLE__)
 #include <sys/random.h>   // getentropy
+#include <mach-o/dyld.h>  // _NSGetExecutablePath
 #endif
 
 extern char** environ;
@@ -242,6 +243,12 @@ kal_intptr kal_env_image(char* out, kal_uintptr cap) {
 #if defined(__linux__)
     const ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
     if (n > 0) return put(buf, kal_uintptr(n), out, cap);
+#elif defined(__APPLE__)
+    // The image's path as the loader recorded it, which a program started by a
+    // bare name still has; resolved, so it names the file.
+    char raw[PATH_MAX];
+    uint32_t size = sizeof raw;
+    if (_NSGetExecutablePath(raw, &size) == 0 && realpath(raw, buf)) return put(buf, strlen(buf), out, cap);
 #endif
     if (g_argc > 0 && g_argv[0] && realpath(g_argv[0], buf)) return put(buf, strlen(buf), out, cap);
     return -kal_err_not_found;

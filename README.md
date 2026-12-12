@@ -15,7 +15,10 @@ openkal 0.27 converges the surface (its `docs/model.md` is the model, `docs/migr
 names), and this implementation follows it; nothing behaves differently. `src/general.cpp` holds the
 general operations: `kal_close` and `kal_stream_of` dispatch on a handle's kind, `kal_props` on an
 interface's position, to the unit that implements each. What 0.26.3 added to `openkal.process` and this
-implementation does not claim --- the terminal's foreground --- is refused with `kal_err_not_supported`.
+implementation does not claim --- the terminal's foreground --- is refused with `kal_err_not_supported`. A file
+with no name (`KAL_OPEN_ANONYMOUS`) is a shared-memory object unlinked at once. On macOS `kal_env_image`
+names the image through the loader (`_NSGetExecutablePath`), so a copy started by a bare name locates
+itself and starts another (the suite's relayed preference, openkal 0.26.1).
 
 ## What 0.2 changes (openkal 0.26)
 
